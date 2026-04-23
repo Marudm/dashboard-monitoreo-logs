@@ -1,0 +1,540 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Dashboard de Monitoreo</title>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Syne:wght@400;600;800&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<style>
+  :root {
+    --bg: #0a0e1a;
+    --surface: #111827;
+    --surface2: #1a2235;
+    --border: rgba(255,255,255,0.07);
+    --text: #e2e8f0;
+    --muted: #64748b;
+    --debug: #94a3b8;
+    --info: #38bdf8;
+    --warning: #fbbf24;
+    --error: #f87171;
+    --critical: #e879f9;
+    --accent: #38bdf8;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Syne', sans-serif;
+    min-height: 100vh;
+  }
+  /* grid background */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(56,189,248,0.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(56,189,248,0.03) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  /* HEADER */
+  header {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 1.25rem 2rem;
+    border-bottom: 1px solid var(--border);
+    background: rgba(10,14,26,0.8);
+    backdrop-filter: blur(12px);
+  }
+  .logo {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .logo-dot {
+    width: 10px; height: 10px;
+    border-radius: 50%;
+    background: var(--accent);
+    animation: pulse 2s ease-in-out infinite;
+  }
+  @keyframes pulse {
+    0%,100% { opacity: 1; box-shadow: 0 0 0 0 rgba(56,189,248,0.4); }
+    50% { opacity: 0.8; box-shadow: 0 0 0 6px rgba(56,189,248,0); }
+  }
+  .logo h1 { font-size: 1.1rem; font-weight: 800; letter-spacing: -0.02em; }
+  .logo span { color: var(--accent); }
+  .header-right {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+  }
+  .status-badge {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.7rem;
+    padding: 4px 10px;
+    border-radius: 20px;
+    border: 1px solid rgba(56,189,248,0.3);
+    color: var(--accent);
+    background: rgba(56,189,248,0.08);
+  }
+  #last-update {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.7rem;
+    color: var(--muted);
+  }
+  .refresh-btn {
+    background: rgba(56,189,248,0.1);
+    border: 1px solid rgba(56,189,248,0.2);
+    color: var(--accent);
+    font-family: 'Syne', sans-serif;
+    font-size: 0.8rem;
+    padding: 6px 14px;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+  .refresh-btn:hover { background: rgba(56,189,248,0.2); }
+
+  /* MAIN */
+  main {
+    position: relative;
+    z-index: 1;
+    padding: 1.5rem 2rem;
+    max-width: 1400px;
+    margin: 0 auto;
+  }
+
+  /* METRIC CARDS */
+  .metrics {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+    gap: 12px;
+    margin-bottom: 1.5rem;
+  }
+  .metric-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 1.1rem 1.25rem;
+    position: relative;
+    overflow: hidden;
+    transition: border-color 0.2s;
+  }
+  .metric-card::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 2px;
+    border-radius: 12px 12px 0 0;
+  }
+  .metric-card.total::before { background: var(--accent); }
+  .metric-card.warning::before { background: var(--warning); }
+  .metric-card.error::before { background: var(--error); }
+  .metric-card.critical::before { background: var(--critical); }
+  .metric-label {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.65rem;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    margin-bottom: 8px;
+  }
+  .metric-value {
+    font-size: 2rem;
+    font-weight: 800;
+    line-height: 1;
+    letter-spacing: -0.03em;
+  }
+  .metric-card.total .metric-value { color: var(--accent); }
+  .metric-card.warning .metric-value { color: var(--warning); }
+  .metric-card.error .metric-value { color: var(--error); }
+  .metric-card.critical .metric-value { color: var(--critical); }
+
+  /* GRID */
+  .grid-2 {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+    margin-bottom: 1.5rem;
+  }
+  @media (max-width: 900px) { .grid-2 { grid-template-columns: 1fr; } }
+
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 1.25rem;
+  }
+  .card-title {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.7rem;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    margin-bottom: 1rem;
+  }
+
+  /* CHART */
+  .chart-wrap {
+    position: relative;
+    height: 200px;
+  }
+
+  /* LEVEL BARS */
+  .level-bars { display: flex; flex-direction: column; gap: 10px; }
+  .level-row { display: flex; align-items: center; gap: 10px; }
+  .level-name {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.72rem;
+    width: 60px;
+    flex-shrink: 0;
+  }
+  .level-bar-wrap {
+    flex: 1;
+    height: 6px;
+    background: rgba(255,255,255,0.05);
+    border-radius: 4px;
+    overflow: hidden;
+  }
+  .level-bar-fill {
+    height: 100%;
+    border-radius: 4px;
+    transition: width 0.8s cubic-bezier(.4,0,.2,1);
+  }
+  .level-count {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.72rem;
+    color: var(--muted);
+    width: 28px;
+    text-align: right;
+  }
+
+  /* LOG TABLE */
+  .log-table-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 0.82rem; }
+  th {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.65rem;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    text-align: left;
+    padding: 0 8px 10px;
+    border-bottom: 1px solid var(--border);
+  }
+  td {
+    padding: 9px 8px;
+    border-bottom: 1px solid rgba(255,255,255,0.03);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.75rem;
+    vertical-align: middle;
+  }
+  tr:hover td { background: rgba(255,255,255,0.02); }
+  .badge {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 20px;
+    font-size: 0.65rem;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+  }
+  .badge-DEBUG    { background: rgba(148,163,184,0.15); color: var(--debug); }
+  .badge-INFO     { background: rgba(56,189,248,0.15);  color: var(--info); }
+  .badge-WARNING  { background: rgba(251,191,36,0.15);  color: var(--warning); }
+  .badge-ERROR    { background: rgba(248,113,113,0.15); color: var(--error); }
+  .badge-CRITICAL { background: rgba(232,121,249,0.15); color: var(--critical); }
+  .server-tag {
+    background: rgba(255,255,255,0.05);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 2px 7px;
+    font-size: 0.68rem;
+    color: var(--muted);
+  }
+  .msg-cell { color: var(--text); max-width: 280px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .time-cell { color: var(--muted); white-space: nowrap; }
+
+  /* FILTERS */
+  .filters {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 1rem;
+    flex-wrap: wrap;
+  }
+  .filter-btn {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.68rem;
+    padding: 4px 12px;
+    border-radius: 20px;
+    border: 1px solid var(--border);
+    background: transparent;
+    color: var(--muted);
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+  .filter-btn:hover, .filter-btn.active {
+    border-color: var(--accent);
+    color: var(--accent);
+    background: rgba(56,189,248,0.08);
+  }
+  .filter-btn.active-WARNING { border-color: var(--warning); color: var(--warning); background: rgba(251,191,36,0.08); }
+  .filter-btn.active-ERROR   { border-color: var(--error);   color: var(--error);   background: rgba(248,113,113,0.08); }
+  .filter-btn.active-CRITICAL{ border-color: var(--critical);color: var(--critical);background: rgba(232,121,249,0.08); }
+
+  /* LOADING */
+  .loading {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 120px;
+    color: var(--muted);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.8rem;
+    gap: 8px;
+  }
+  .spin {
+    width: 14px; height: 14px;
+    border: 2px solid var(--border);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* FADE IN */
+  .fade-in { animation: fadeIn 0.4s ease forwards; }
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">
+    <div class="logo-dot"></div>
+    <h1>Monitor<span>.</span>logs</h1>
+  </div>
+  <div class="header-right">
+    <span class="status-badge">● EN VIVO</span>
+    <span id="last-update">—</span>
+    <button class="refresh-btn" onclick="loadData()">Actualizar</button>
+  </div>
+</header>
+
+<main>
+  <!-- MÉTRICAS -->
+  <div class="metrics">
+    <div class="metric-card total">
+      <div class="metric-label">Total logs</div>
+      <div class="metric-value" id="m-total">—</div>
+    </div>
+    <div class="metric-card warning">
+      <div class="metric-label">Warnings</div>
+      <div class="metric-value" id="m-warning">—</div>
+    </div>
+    <div class="metric-card error">
+      <div class="metric-label">Errors</div>
+      <div class="metric-value" id="m-error">—</div>
+    </div>
+    <div class="metric-card critical">
+      <div class="metric-label">Critical</div>
+      <div class="metric-value" id="m-critical">—</div>
+    </div>
+  </div>
+
+  <!-- GRÁFICOS -->
+  <div class="grid-2">
+    <div class="card">
+      <div class="card-title">Distribución por nivel</div>
+      <div class="chart-wrap">
+        <canvas id="donutChart" role="img" aria-label="Gráfico de distribución de logs por nivel de severidad"></canvas>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-title">Volumen por nivel</div>
+      <div class="level-bars" id="level-bars">
+        <div class="loading"><div class="spin"></div> Cargando...</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TABLA -->
+  <div class="card">
+    <div class="card-title">Últimos eventos</div>
+    <div class="filters">
+      <button class="filter-btn active" onclick="setFilter('ALL', this)">Todos</button>
+      <button class="filter-btn" onclick="setFilter('DEBUG', this)">Debug</button>
+      <button class="filter-btn" onclick="setFilter('INFO', this)">Info</button>
+      <button class="filter-btn" onclick="setFilter('WARNING', this)">Warning</button>
+      <button class="filter-btn" onclick="setFilter('ERROR', this)">Error</button>
+      <button class="filter-btn" onclick="setFilter('CRITICAL', this)">Critical</button>
+    </div>
+    <div class="log-table-wrap">
+      <div id="table-container">
+        <div class="loading"><div class="spin"></div> Cargando logs...</div>
+      </div>
+    </div>
+  </div>
+</main>
+
+<script>
+const API = 'http://127.0.0.1:8000/api/logs/?format=json';
+let allLogs = [];
+let activeFilter = 'ALL';
+let donutChart = null;
+
+const COLORS = {
+  DEBUG:    '#94a3b8',
+  INFO:     '#38bdf8',
+  WARNING:  '#fbbf24',
+  ERROR:    '#f87171',
+  CRITICAL: '#e879f9',
+};
+
+async function loadData() {
+  try {
+    const res = await fetch(API);
+    const data = await res.json();
+    allLogs = Array.isArray(data) ? data : (data.results || []);
+    updateMetrics();
+    updateChart();
+    updateLevelBars();
+    renderTable();
+    document.getElementById('last-update').textContent =
+      'Actualizado ' + new Date().toLocaleTimeString('es-AR');
+  } catch(e) {
+    document.getElementById('table-container').innerHTML =
+      '<div class="loading" style="color:#f87171">Error conectando a la API. ¿Está corriendo el servidor?</div>';
+  }
+}
+
+function countByLevel(logs) {
+  const c = { DEBUG:0, INFO:0, WARNING:0, ERROR:0, CRITICAL:0 };
+  logs.forEach(l => { if(c[l.level] !== undefined) c[l.level]++; });
+  return c;
+}
+
+function updateMetrics() {
+  const c = countByLevel(allLogs);
+  document.getElementById('m-total').textContent   = allLogs.length;
+  document.getElementById('m-warning').textContent = c.WARNING;
+  document.getElementById('m-error').textContent   = c.ERROR;
+  document.getElementById('m-critical').textContent= c.CRITICAL;
+}
+
+function updateChart() {
+  const c = countByLevel(allLogs);
+  const labels = Object.keys(c);
+  const values = Object.values(c);
+  const colors = labels.map(l => COLORS[l]);
+
+  if (donutChart) donutChart.destroy();
+  const ctx = document.getElementById('donutChart').getContext('2d');
+  donutChart = new Chart(ctx, {
+    type: 'doughnut',
+    data: {
+      labels,
+      datasets: [{
+        data: values,
+        backgroundColor: colors.map(c => c + '33'),
+        borderColor: colors,
+        borderWidth: 2,
+        hoverBackgroundColor: colors.map(c => c + '55'),
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      cutout: '70%',
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          backgroundColor: '#1a2235',
+          borderColor: 'rgba(255,255,255,0.1)',
+          borderWidth: 1,
+          titleFont: { family: 'JetBrains Mono', size: 11 },
+          bodyFont: { family: 'JetBrains Mono', size: 11 },
+          callbacks: {
+            label: ctx => ` ${ctx.label}: ${ctx.raw} logs`
+          }
+        }
+      }
+    }
+  });
+}
+
+function updateLevelBars() {
+  const c = countByLevel(allLogs);
+  const max = Math.max(...Object.values(c), 1);
+  const html = Object.entries(c).map(([level, count]) => `
+    <div class="level-row fade-in">
+      <span class="level-name" style="color:${COLORS[level]}">${level}</span>
+      <div class="level-bar-wrap">
+        <div class="level-bar-fill" style="width:${Math.round(count/max*100)}%;background:${COLORS[level]}"></div>
+      </div>
+      <span class="level-count">${count}</span>
+    </div>
+  `).join('');
+  document.getElementById('level-bars').innerHTML = html;
+}
+
+function setFilter(level, btn) {
+  activeFilter = level;
+  document.querySelectorAll('.filter-btn').forEach(b => {
+    b.className = 'filter-btn';
+  });
+  btn.className = level === 'ALL' ? 'filter-btn active' : `filter-btn active-${level}`;
+  renderTable();
+}
+
+function renderTable() {
+  const filtered = activeFilter === 'ALL'
+    ? allLogs
+    : allLogs.filter(l => l.level === activeFilter);
+
+  if (!filtered.length) {
+    document.getElementById('table-container').innerHTML =
+      '<div class="loading">Sin resultados para este filtro</div>';
+    return;
+  }
+
+  const rows = filtered.slice(0, 50).map(log => {
+    const time = new Date(log.created_at).toLocaleString('es-AR', {
+      day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit', second:'2-digit'
+    });
+    return `
+      <tr class="fade-in">
+        <td><span class="badge badge-${log.level}">${log.level}</span></td>
+        <td><span class="server-tag">${log.server_name || '—'}</span></td>
+        <td class="msg-cell">${log.message}</td>
+        <td style="color:var(--muted);font-size:0.7rem">${log.source || '—'}</td>
+        <td class="time-cell">${time}</td>
+      </tr>`;
+  }).join('');
+
+  document.getElementById('table-container').innerHTML = `
+    <table>
+      <thead>
+        <tr>
+          <th>Nivel</th>
+          <th>Servidor</th>
+          <th>Mensaje</th>
+          <th>Fuente</th>
+          <th>Fecha</th>
+        </tr>
+      </thead>
+      <tbody>${rows}</tbody>
+    </table>`;
+}
+
+loadData();
+setInterval(loadData, 30000);
+</script>
+</body>
+</html>
